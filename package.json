@@ -10,7 +10,7 @@
     "dev:tsc": "tsc --watch --preserveWatchOutput",
     "dev:esbuild": "npm run build -- --watch",
     "dev:node": "node -r dotenv/config --watch dist/index.cjs",
-    "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
+    "lint": "eslint \"{src,tests}/**/*.ts\" --max-warnings 0",
     "tsc": "tsc",
     "test": "vitest",
     "test:coverage": "vitest --coverage",
