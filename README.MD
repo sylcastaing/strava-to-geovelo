@@ -27,7 +27,7 @@ The application uses a serverless architecture:
 
 ### Prerequisites
 
-- Node.js 22 or higher
+- Node.js 26.15.1 for local development (see `.nvmrc`)
 - Strava API credentials (Client ID and Secret)
 - Geovelo account
 - S3-compatible storage (like Scaleway Object Storage)

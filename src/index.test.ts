@@ -12,9 +12,11 @@ vi.mock('./config', () => ({
 const syncActivityMock = vi.fn();
 
 vi.mock('./sync.service', () => ({
-  SyncService: vi.fn(() => ({
-    syncActivity: syncActivityMock,
-  })),
+  SyncService: vi.fn(function () {
+    return {
+      syncActivity: syncActivityMock,
+    };
+  }),
 }));
 
 const parseWebhookSpy = vi.spyOn(StrautomatorService.prototype, 'parseWebhookPayload');

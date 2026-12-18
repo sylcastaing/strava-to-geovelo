@@ -20,16 +20,20 @@ const getActivityGpxMock = vi.fn();
 const pushGpxMock = vi.fn();
 
 vi.mock('./modules/strava/strava.service', () => ({
-  StravaService: vi.fn(() => ({
-    getActivity: getActivityMock,
-    getActivityGpx: getActivityGpxMock,
-  })),
+  StravaService: vi.fn(function () {
+    return {
+      getActivity: getActivityMock,
+      getActivityGpx: getActivityGpxMock,
+    };
+  }),
 }));
 
 vi.mock('./modules/geovelo/geovelo.service', () => ({
-  GeoveloService: vi.fn(() => ({
-    pushGpx: pushGpxMock,
-  })),
+  GeoveloService: vi.fn(function () {
+    return {
+      pushGpx: pushGpxMock,
+    };
+  }),
 }));
 
 describe('SyncService', () => {

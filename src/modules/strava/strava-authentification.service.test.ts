@@ -26,10 +26,12 @@ vi.mock('axios', async importOriginal => {
 });
 
 vi.mock('./strava-credential-s3-storage.service.ts', () => ({
-  StravaCredentialS3StorageService: vi.fn(() => ({
-    getCredentials: getCredentialsMock,
-    saveCredentials: saveCredentialsMock,
-  })),
+  StravaCredentialS3StorageService: vi.fn(function () {
+    return {
+      getCredentials: getCredentialsMock,
+      saveCredentials: saveCredentialsMock,
+    };
+  }),
 }));
 
 describe('StravaAuthentificationService', () => {
@@ -70,7 +72,7 @@ describe('StravaAuthentificationService', () => {
     });
   });
 
-  describe.sequential('getAuthorizationHeaders', () => {
+  describe('getAuthorizationHeaders', () => {
     it('should return a valid authorization header', async () => {
       const headers = await service.getAuthorizationHeaders();
 
