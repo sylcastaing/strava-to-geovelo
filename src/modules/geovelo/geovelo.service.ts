@@ -1,13 +1,13 @@
-import axios, { AxiosHeaders } from 'axios';
 import { Config } from '../../config';
-import { GpxData } from './geovelo.model';
+import { fetchEmpty, fetchHeader } from '../../http';
+import { GeoveloAccessToken, GpxData } from './geovelo.model';
 
 export class GeoveloService {
   private accessToken: string | null = null;
 
   constructor(private readonly config: Config) {}
 
-  async pushGpx(gpx: GpxData) {
+  async pushGpx(gpx: GpxData): Promise<void> {
     await this.authenticate();
 
     const formData = new FormData();
@@ -15,8 +15,14 @@ export class GeoveloService {
     formData.append('gpx', new Blob([gpx.content]), `${gpx.name}.gpx`);
     formData.append('title', gpx.name);
 
-    await axios.post(`https://backend.geovelo.fr/api/v2/user_trace_from_gpx`, formData, {
-      headers: this.getGeoveloHeaders(),
+    await fetchEmpty({
+      operation: 'GeoveloService.pushGpx',
+      url: 'https://backend.geovelo.fr/api/v2/user_trace_from_gpx',
+      init: {
+        method: 'POST',
+        headers: this.getGeoveloHeaders(),
+        body: formData,
+      },
     });
   }
 
@@ -27,21 +33,23 @@ export class GeoveloService {
     return buff.toString('base64');
   }
 
-  private async authenticate() {
+  private async authenticate(): Promise<void> {
     const headers = this.getGeoveloHeaders();
 
     // see getAuthentication for authentication creation
     headers.set('Authentication', this.config.geovelo.authentification);
 
-    const response = await axios.post(`https://backend.geovelo.fr/api/v1/authentication/geovelo`, '', {
-      headers,
+    this.accessToken = await fetchHeader({
+      operation: 'GeoveloService.authenticate',
+      url: 'https://backend.geovelo.fr/api/v1/authentication/geovelo',
+      init: { method: 'POST', headers },
+      header: 'authorization',
+      schema: GeoveloAccessToken,
     });
-
-    this.accessToken = response.headers['authorization'];
   }
 
-  private getGeoveloHeaders(): AxiosHeaders {
-    const headers = AxiosHeaders.from({
+  private getGeoveloHeaders(): Headers {
+    const headers = new Headers({
       'Api-key': this.config.geovelo.apiKey,
       Source: this.config.geovelo.source,
     });

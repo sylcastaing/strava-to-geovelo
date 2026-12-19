@@ -1,67 +1,85 @@
-import { beforeEach, describe, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { GeoveloService } from './geovelo.service';
 import { configMock } from '../../../tests/mocks/config.mock';
 import { GpxData } from './geovelo.model';
-import axios from 'axios';
 
-vi.mock('axios', async importOriginal => {
-  const axios = await importOriginal<any>();
-
-  return {
-    ...axios,
-    default: {
-      ...axios.default,
-      post: vi.fn(),
-    },
-  };
-});
+const fetchMock = vi.fn<typeof fetch>();
 
 describe('GeoveloService', () => {
   let service: GeoveloService;
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
 
     service = new GeoveloService(configMock);
   });
 
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   describe('pushGpx', () => {
     it('should successfully push a gpx file', async () => {
+      // Arrange
       const data: GpxData = {
         name: 'test',
         content: '<test>test</test>',
       };
 
-      vi.mocked(axios.post).mockResolvedValueOnce({
-        headers: {
-          authorization: 'test-token',
-        },
-      });
+      fetchMock
+        .mockResolvedValueOnce(
+          new Response(null, {
+            status: 200,
+            headers: { authorization: 'test-token' },
+          }),
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 200 }));
 
+      // Act
       await service.pushGpx(data);
 
-      expect(axios.post).toHaveBeenCalledTimes(2);
+      // Assert
+      expect(fetchMock).toHaveBeenCalledTimes(2);
 
-      expect(axios.post).toHaveBeenNthCalledWith(1, 'https://backend.geovelo.fr/api/v1/authentication/geovelo', '', {
-        headers: expect.objectContaining({
-          'Api-key': 'test-api-key',
-          Authentication: 'test-auth',
-          Source: 'test-source',
-        }),
-      });
+      const [authenticationUrl, authenticationInit] = fetchMock.mock.calls[0];
+      const authenticationHeaders = new Headers(authenticationInit?.headers);
 
-      expect(axios.post).toHaveBeenNthCalledWith(
-        2,
-        'https://backend.geovelo.fr/api/v2/user_trace_from_gpx',
-        expect.any(global.FormData),
-        {
-          headers: expect.objectContaining({
-            'Api-key': 'test-api-key',
-            Authorization: 'test-token',
-            Source: 'test-source',
-          }),
-        },
-      );
+      expect(authenticationUrl).toBe('https://backend.geovelo.fr/api/v1/authentication/geovelo');
+      expect(authenticationInit?.method).toBe('POST');
+      expect(authenticationHeaders.get('Api-key')).toBe('test-api-key');
+      expect(authenticationHeaders.get('Authentication')).toBe('test-auth');
+      expect(authenticationHeaders.get('Source')).toBe('test-source');
+
+      const [pushUrl, pushInit] = fetchMock.mock.calls[1];
+      const pushHeaders = new Headers(pushInit?.headers);
+      const formData = z.instanceof(FormData).parse(pushInit?.body);
+      const gpx = z.instanceof(Blob).parse(formData.get('gpx'));
+
+      expect(pushUrl).toBe('https://backend.geovelo.fr/api/v2/user_trace_from_gpx');
+      expect(pushInit?.method).toBe('POST');
+      expect(pushHeaders.get('Api-key')).toBe('test-api-key');
+      expect(pushHeaders.get('Authorization')).toBe('test-token');
+      expect(pushHeaders.get('Source')).toBe('test-source');
+      expect(formData.get('title')).toBe('test');
+      expect(await gpx.text()).toBe('<test>test</test>');
+    });
+
+    it('should reject an authentication response without an access token', async () => {
+      // Arrange
+      const data: GpxData = {
+        name: 'test',
+        content: '<test>test</test>',
+      };
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+      // Act
+      const push = service.pushGpx(data);
+
+      // Assert
+      await expect(push).rejects.toThrow(/\[GeoveloService\.authenticate\] POST .*invalid header "authorization"/);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
   });
 });

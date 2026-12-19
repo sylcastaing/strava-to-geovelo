@@ -1,7 +1,7 @@
 import { Config } from '../../config';
+import { fetchJson } from '../../http';
 import { StravaCredentialStorageService } from './strava-credential-storage.service';
 import { StravaCredentialS3StorageService } from './strava-credential-s3-storage.service';
-import axios, { AxiosHeaders } from 'axios';
 import { StravaCredentials } from './strava.model';
 
 export class StravaAuthentificationService {
@@ -18,20 +18,29 @@ export class StravaAuthentificationService {
   }
 
   async createCredentials(code: string): Promise<void> {
-    const response = await axios.post<StravaCredentials>('https://www.strava.com/oauth/token', {
-      client_id: this.config.strava.clientId,
-      client_secret: this.config.strava.clientSecret,
-      grant_type: 'authorization_code',
-      code,
+    const credentials = await fetchJson({
+      operation: 'StravaAuthentificationService.createCredentials',
+      url: 'https://www.strava.com/oauth/token',
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: this.config.strava.clientId,
+          client_secret: this.config.strava.clientSecret,
+          grant_type: 'authorization_code',
+          code,
+        }),
+      },
+      schema: StravaCredentials,
     });
 
-    await this.storage.saveCredentials(response.data);
+    await this.storage.saveCredentials(credentials);
   }
 
-  async getAuthorizationHeaders(): Promise<AxiosHeaders> {
+  async getAuthorizationHeaders(): Promise<Headers> {
     const credentials = await this.getCredentials();
 
-    return AxiosHeaders.from({ Authorization: `Bearer ${credentials.access_token}` });
+    return new Headers({ Authorization: `Bearer ${credentials.access_token}` });
   }
 
   private async getCredentials(): Promise<StravaCredentials> {
@@ -48,14 +57,21 @@ export class StravaAuthentificationService {
   }
 
   private async refreshCredentials(credentials: StravaCredentials): Promise<StravaCredentials> {
-    const response = await axios.post<StravaCredentials>('https://www.strava.com/oauth/token', {
-      client_id: this.config.strava.clientId,
-      client_secret: this.config.strava.clientSecret,
-      grant_type: 'refresh_token',
-      refresh_token: credentials.refresh_token,
+    const newCredentials = await fetchJson({
+      operation: 'StravaAuthentificationService.refreshCredentials',
+      url: 'https://www.strava.com/oauth/token',
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: this.config.strava.clientId,
+          client_secret: this.config.strava.clientSecret,
+          grant_type: 'refresh_token',
+          refresh_token: credentials.refresh_token,
+        }),
+      },
+      schema: StravaCredentials,
     });
-
-    const newCredentials = response.data;
 
     await this.storage.saveCredentials(newCredentials);
 
