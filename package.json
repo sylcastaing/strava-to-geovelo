@@ -21,7 +21,6 @@
   "description": "",
   "dependencies": {
     "aws4": "1.13.2",
-    "axios": "1.22.0",
     "gpx-builder": "6.1.0",
     "zod": "4.6.7"
   },

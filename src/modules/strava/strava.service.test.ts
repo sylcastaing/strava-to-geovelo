@@ -1,25 +1,15 @@
-import { beforeEach, describe, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StravaService } from './strava.service';
 import { configMock } from '../../../tests/mocks/config.mock';
-import axios, { AxiosHeaders } from 'axios';
+import { jsonResponse } from '../../../tests/mocks/http.mock';
 import { StravaActivity, StravaStream } from './strava.model';
 
-vi.mock('axios', async importOriginal => {
-  const axios = await importOriginal<any>();
-
-  return {
-    ...axios,
-    default: {
-      ...axios.default,
-      get: vi.fn(),
-    },
-  };
-});
+const fetchMock = vi.fn<typeof fetch>();
 
 vi.mock('./strava-authentification.service.ts', () => ({
   StravaAuthentificationService: vi.fn(function () {
     return {
-      getAuthorizationHeaders: vi.fn().mockResolvedValue(AxiosHeaders.from({ Authorization: `Bearer token` })),
+      getAuthorizationHeaders: vi.fn().mockResolvedValue(new Headers({ Authorization: 'Bearer token' })),
     };
   }),
 }));
@@ -29,32 +19,52 @@ describe('StravaService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
 
     service = new StravaService(configMock);
   });
 
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   describe('getActivity', () => {
     it('should successfully retrieve an activity', async () => {
+      // Arrange
       const activity: StravaActivity = {
         id: '1',
         name: 'Cycling',
         start_date: '2025-07-02T12:18:10.000Z',
       };
+      fetchMock.mockResolvedValueOnce(jsonResponse(activity));
 
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: activity });
-
+      // Act
       const result = await service.getActivity('1');
 
+      // Assert
       expect(result).toEqual(activity);
-      expect(axios.get).toHaveBeenCalledExactlyOnceWith('https://www.strava.com/api/v3/activities/1', {
-        headers: expect.objectContaining({
-          Authorization: 'Bearer token',
-        }),
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith('https://www.strava.com/api/v3/activities/1', {
+        headers: expect.any(Headers),
       });
+
+      const [, init] = fetchMock.mock.calls[0];
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer token');
+    });
+
+    it('should reject an invalid activity', async () => {
+      // Arrange
+      fetchMock.mockResolvedValueOnce(jsonResponse({ id: '1' }));
+
+      // Act
+      const activity = service.getActivity('1');
+
+      // Assert
+      await expect(activity).rejects.toThrow(/\[StravaService\.getActivity\] GET .*invalid JSON body:.*name/);
     });
   });
 
-  describe('getActivityGpx', async () => {
+  describe('getActivityGpx', () => {
     it('should successfully retrieve an activity gpx', async () => {
       // Arrange
       const activity: StravaActivity = {
@@ -62,7 +72,6 @@ describe('StravaService', () => {
         name: 'Cycling',
         start_date: '2025-07-02T12:18:10.000Z',
       };
-
       const streams: StravaStream[] = [
         {
           type: 'latlng',
@@ -72,8 +81,7 @@ describe('StravaService', () => {
           ],
         },
       ];
-
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: streams });
+      fetchMock.mockResolvedValueOnce(jsonResponse(streams));
 
       // Act
       const result = await service.getActivityGpx(activity);
@@ -87,15 +95,13 @@ describe('StravaService', () => {
       expect(result.content).toContain('<trkpt lat="3" lon="4">');
       expect(result.content).not.toContain('<ele>');
       expect(result.content).not.toContain('<extensions>');
-
-      expect(axios.get).toHaveBeenCalledExactlyOnceWith(
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
         'https://www.strava.com/api/v3/activities/1/streams?keys=latlng,time,altitude,heartrate,cadence,watts,temp',
-        {
-          headers: expect.objectContaining({
-            Authorization: 'Bearer token',
-          }),
-        },
+        { headers: expect.any(Headers) },
       );
+
+      const [, init] = fetchMock.mock.calls[0];
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer token');
     });
 
     it('should work with all stream types', async () => {
@@ -105,7 +111,6 @@ describe('StravaService', () => {
         name: 'Cycling',
         start_date: '2025-07-02T12:18:10.000Z',
       };
-
       const streams: StravaStream[] = [
         {
           type: 'latlng',
@@ -121,8 +126,7 @@ describe('StravaService', () => {
         { type: 'watts', data: [0, 200] },
         { type: 'temp', data: [0, 22] },
       ];
-
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: streams });
+      fetchMock.mockResolvedValueOnce(jsonResponse(streams));
 
       // Act
       const result = await service.getActivityGpx(activity);
@@ -152,8 +156,7 @@ describe('StravaService', () => {
         start_date: '2025-07-02T12:18:10.000Z',
       };
       const streams: StravaStream[] = [{ type: 'time', data: [1, 2] }];
-
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: streams });
+      fetchMock.mockResolvedValueOnce(jsonResponse(streams));
 
       // Act
       const result = await service.getActivityGpx(activity);
@@ -164,6 +167,22 @@ describe('StravaService', () => {
       expect(result.content).toContain('<time>2025-07-02T12:18:10.000Z</time>');
       expect(result.content).not.toContain('<trk>');
       expect(result.content).not.toContain('<trkpt');
+    });
+
+    it('should reject invalid stream data', async () => {
+      // Arrange
+      const activity: StravaActivity = {
+        id: '1',
+        name: 'Cycling',
+        start_date: '2025-07-02T12:18:10.000Z',
+      };
+      fetchMock.mockResolvedValueOnce(jsonResponse([{ type: 'latlng', data: [[1]] }]));
+
+      // Act
+      const gpx = service.getActivityGpx(activity);
+
+      // Assert
+      await expect(gpx).rejects.toThrow(/\[StravaService\.getActivityStream\] GET .*invalid JSON body:/);
     });
   });
 });

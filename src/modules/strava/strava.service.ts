@@ -1,8 +1,8 @@
 import { Config } from '../../config';
-import axios from 'axios';
+import { fetchJson } from '../../http';
 import { buildGPX, StravaBuilder } from 'gpx-builder';
 import { GpxData } from '../geovelo/geovelo.model';
-import { StravaActivity, StravaStream, StreamType, streamTypes } from './strava.model';
+import { StravaActivity, StravaStream, StravaStreams, StreamType, streamTypes } from './strava.model';
 import { StravaAuthentificationService } from './strava-authentification.service';
 
 export class StravaService {
@@ -12,12 +12,13 @@ export class StravaService {
     this.authService = new StravaAuthentificationService(config);
   }
 
-  async getActivity(id: string) {
-    const response = await axios.get<StravaActivity>(`https://www.strava.com/api/v3/activities/${id}`, {
-      headers: await this.authService.getAuthorizationHeaders(),
+  async getActivity(id: string): Promise<StravaActivity> {
+    return fetchJson({
+      operation: 'StravaService.getActivity',
+      url: `https://www.strava.com/api/v3/activities/${id}`,
+      init: { headers: await this.authService.getAuthorizationHeaders() },
+      schema: StravaActivity,
     });
-
-    return response.data;
   }
 
   async getActivityGpx(activity: StravaActivity): Promise<GpxData> {
@@ -29,15 +30,13 @@ export class StravaService {
     };
   }
 
-  private async getActivityStream(activity: StravaActivity) {
-    const response = await axios.get<StravaStream[]>(
-      `https://www.strava.com/api/v3/activities/${activity.id}/streams?keys=${streamTypes.join(',')}`,
-      {
-        headers: await this.authService.getAuthorizationHeaders(),
-      },
-    );
-
-    return response.data;
+  private async getActivityStream(activity: StravaActivity): Promise<StravaStream[]> {
+    return fetchJson({
+      operation: 'StravaService.getActivityStream',
+      url: `https://www.strava.com/api/v3/activities/${activity.id}/streams?keys=${streamTypes.join(',')}`,
+      init: { headers: await this.authService.getAuthorizationHeaders() },
+      schema: StravaStreams,
+    });
   }
 
   private createGpxFromStream(activity: StravaActivity, streams: StravaStream[]): string {
@@ -49,17 +48,27 @@ export class StravaService {
 
     gpxData.setMetadata(new Metadata({ time: startTime }));
 
-    const getStream = (field: StreamType) => streams.find(stream => stream.type === field)?.data;
+    const latlngStream = streams.find(stream => stream.type === 'latlng');
 
-    const latlngs = getStream('latlng');
+    if (latlngStream?.type === 'latlng') {
+      const latlngs = latlngStream.data;
 
-    if (latlngs) {
-      const times = getStream('time');
-      const altitude = getStream('altitude');
-      const heartrate = getStream('heartrate');
-      const cadence = getStream('cadence');
-      const watts = getStream('watts');
-      const temp = getStream('temp');
+      const getNumericStream = (field: Exclude<StreamType, 'latlng'>): number[] | undefined => {
+        const stream = streams.find(item => item.type === field);
+
+        if (!stream || stream.type === 'latlng') {
+          return undefined;
+        }
+
+        return stream.data;
+      };
+
+      const times = getNumericStream('time');
+      const altitude = getNumericStream('altitude');
+      const heartrate = getNumericStream('heartrate');
+      const cadence = getNumericStream('cadence');
+      const watts = getNumericStream('watts');
+      const temp = getNumericStream('temp');
 
       const points = latlngs.map(([lat, lng], index) => {
         const time = times?.[index] ?? 0;
