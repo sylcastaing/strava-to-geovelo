@@ -4,6 +4,7 @@ export type HttpRequest = {
   operation: string;
   url: string;
   init: RequestInit;
+  timeoutMs?: number;
 };
 
 export type FetchJsonOptions<T> = HttpRequest & {
@@ -33,6 +34,8 @@ type CreateErrorOptions = {
   cause?: unknown;
 };
 
+const DEFAULT_TIMEOUT_MS = 30_000;
+
 const jsonResponseReader: ResponseReader = {
   source: 'JSON body',
   read: current => current.json(),
@@ -56,13 +59,17 @@ const fetchResponse = async (request: HttpRequest): Promise<Response> => {
   let response: Response;
 
   try {
-    response = await fetch(request.url, request.init);
+    response = await fetch(request.url, {
+      ...request.init,
+      signal: AbortSignal.timeout(request.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+    });
   } catch (error) {
     throw createError({ request, details: `network error: ${getErrorMessage(error)}`, cause: error });
   }
 
   if (!response.ok) {
-    const body = (await response.text()).slice(0, 500);
+    // The body can time out or break too, the status must still be reported
+    const body = (await response.text().catch(() => '')).slice(0, 500);
     const status = `${response.status} ${response.statusText}`.trim();
 
     throw createError({ request, details: `HTTP ${status}${body ? `: ${body}` : ''}` });

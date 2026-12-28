@@ -57,6 +57,10 @@ describe('e2e tests', () => {
 
     const gpx = await stravaService.getActivityGpx(activity);
 
+    if (!gpx) {
+      throw new Error(`Activity ${ID} has no GPS data`);
+    }
+
     await geoveloService.pushGpx(gpx);
   });
 

@@ -2,7 +2,14 @@ import { Config } from '../../config';
 import { fetchJson } from '../../http';
 import { buildGPX, StravaBuilder } from 'gpx-builder';
 import { GpxData } from '../geovelo/geovelo.model';
-import { StravaActivity, StravaStream, StravaStreams, StreamType, streamTypes } from './strava.model';
+import {
+  StravaActivity,
+  StravaActivityDetails,
+  StravaStream,
+  StravaStreams,
+  StreamType,
+  streamTypes,
+} from './strava.model';
 import { StravaAuthentificationService } from './strava-authentification.service';
 
 export class StravaService {
@@ -12,21 +19,26 @@ export class StravaService {
     this.authService = new StravaAuthentificationService(config);
   }
 
-  async getActivity(id: string): Promise<StravaActivity> {
+  async getActivity(id: string): Promise<StravaActivityDetails> {
     return fetchJson({
       operation: 'StravaService.getActivity',
       url: `https://www.strava.com/api/v3/activities/${id}`,
       init: { headers: await this.authService.getAuthorizationHeaders() },
-      schema: StravaActivity,
+      schema: StravaActivityDetails,
     });
   }
 
-  async getActivityGpx(activity: StravaActivity): Promise<GpxData> {
+  async getActivityGpx(activity: StravaActivity): Promise<GpxData | null> {
     const streams = await this.getActivityStream(activity);
+    const latlngStream = streams.find(stream => stream.type === 'latlng');
+
+    if (!latlngStream?.data.length) {
+      return null;
+    }
 
     return {
       name: activity.name,
-      content: this.createGpxFromStream(activity, streams),
+      content: this.createGpxFromStream(activity, streams, latlngStream.data),
     };
   }
 
@@ -39,7 +51,7 @@ export class StravaService {
     });
   }
 
-  private createGpxFromStream(activity: StravaActivity, streams: StravaStream[]): string {
+  private createGpxFromStream(activity: StravaActivity, streams: StravaStream[], latlngs: [number, number][]): string {
     const { Point, Track, Metadata, Segment } = StravaBuilder.MODELS;
 
     const gpxData = new StravaBuilder();
@@ -48,43 +60,37 @@ export class StravaService {
 
     gpxData.setMetadata(new Metadata({ time: startTime }));
 
-    const latlngStream = streams.find(stream => stream.type === 'latlng');
+    const getNumericStream = (field: Exclude<StreamType, 'latlng'>): number[] | undefined => {
+      const stream = streams.find(item => item.type === field);
 
-    if (latlngStream?.type === 'latlng') {
-      const latlngs = latlngStream.data;
+      if (!stream || stream.type === 'latlng') {
+        return undefined;
+      }
 
-      const getNumericStream = (field: Exclude<StreamType, 'latlng'>): number[] | undefined => {
-        const stream = streams.find(item => item.type === field);
+      return stream.data;
+    };
 
-        if (!stream || stream.type === 'latlng') {
-          return undefined;
-        }
+    const times = getNumericStream('time');
+    const altitude = getNumericStream('altitude');
+    const heartrate = getNumericStream('heartrate');
+    const cadence = getNumericStream('cadence');
+    const watts = getNumericStream('watts');
+    const temp = getNumericStream('temp');
 
-        return stream.data;
-      };
+    const points = latlngs.map(([lat, lng], index) => {
+      const time = times?.[index] ?? 0;
 
-      const times = getNumericStream('time');
-      const altitude = getNumericStream('altitude');
-      const heartrate = getNumericStream('heartrate');
-      const cadence = getNumericStream('cadence');
-      const watts = getNumericStream('watts');
-      const temp = getNumericStream('temp');
-
-      const points = latlngs.map(([lat, lng], index) => {
-        const time = times?.[index] ?? 0;
-
-        return new Point(lat, lng, {
-          ele: altitude?.[index],
-          time: new Date(startTime.getTime() + time * 1000),
-          hr: heartrate?.[index],
-          cad: cadence?.[index],
-          power: watts?.[index],
-          atemp: temp?.[index],
-        });
+      return new Point(lat, lng, {
+        ele: altitude?.[index],
+        time: new Date(startTime.getTime() + time * 1000),
+        hr: heartrate?.[index],
+        cad: cadence?.[index],
+        power: watts?.[index],
+        atemp: temp?.[index],
       });
+    });
 
-      gpxData.setTracks([new Track([new Segment(points)], { name: activity.name, type: 'cycling' })]);
-    }
+    gpxData.setTracks([new Track([new Segment(points)], { name: activity.name, type: 'cycling' })]);
 
     return buildGPX(gpxData.toObject());
   }

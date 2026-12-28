@@ -66,6 +66,21 @@ describe('GeoveloService', () => {
       expect(await gpx.text()).toBe('<test>test</test>');
     });
 
+    it('should allow a longer timeout for the upload', async () => {
+      // Arrange
+      const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+      fetchMock
+        .mockResolvedValueOnce(new Response(null, { status: 200, headers: { authorization: 'test-token' } }))
+        .mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+      // Act
+      await service.pushGpx({ name: 'test', content: '<test>test</test>' });
+
+      // Assert
+      expect(timeoutSpy).toHaveBeenLastCalledWith(60_000);
+      timeoutSpy.mockRestore();
+    });
+
     it('should reject an authentication response without an access token', async () => {
       // Arrange
       const data: GpxData = {

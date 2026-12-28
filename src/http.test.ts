@@ -59,6 +59,52 @@ describe('HTTP helpers', () => {
     );
   });
 
+  it('should abort a request exceeding its timeout', async () => {
+    // Arrange
+    fetchMock.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    );
+
+    // Act
+    const result = fetchEmpty({ ...request, timeoutMs: 10 });
+
+    // Assert
+    await expect(result).rejects.toThrow(/\[StravaService\.getActivity\].*network error: .*timeout/);
+  });
+
+  it('should still report the status when the error body cannot be read', async () => {
+    // Arrange
+    const body = new ReadableStream({ start: controller => controller.error(new Error('aborted')) });
+    fetchMock.mockResolvedValue(new Response(body, { status: 502, statusText: 'Bad Gateway' }));
+
+    // Act
+    const result = fetchEmpty(request);
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      '[StravaService.getActivity] GET https://www.strava.com/api/v3/activities/1 HTTP 502 Bad Gateway',
+    );
+  });
+
+  it.each([
+    { label: 'the default timeout', timeoutMs: undefined, expected: 30_000 },
+    { label: 'a custom timeout', timeoutMs: 60_000, expected: 60_000 },
+  ])('should apply $label', async ({ timeoutMs, expected }) => {
+    // Arrange
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+
+    // Act
+    await fetchEmpty({ ...request, timeoutMs });
+
+    // Assert
+    expect(timeoutSpy).toHaveBeenCalledExactlyOnceWith(expected);
+    timeoutSpy.mockRestore();
+  });
+
   it('should expose the request context on invalid JSON', async () => {
     // Arrange
     fetchMock.mockResolvedValue(new Response('{invalid', { status: 200 }));
