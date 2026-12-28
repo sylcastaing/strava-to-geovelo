@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SyncService } from './sync.service';
-import { StravaActivity } from './modules/strava/strava.model';
+import { StravaActivityDetails } from './modules/strava/strava.model';
 import { GpxData } from './modules/geovelo/geovelo.model';
 import { configMock } from '../tests/mocks/config.mock';
 
-const mockActivity: StravaActivity = {
+const mockActivity: StravaActivityDetails = {
   id: '12345',
   name: 'Morning Ride',
   start_date: '2025-07-02T08:30:00.000Z',
+  sport_type: 'Ride',
+  trainer: false,
 };
 
 const mockGpxData: GpxData = {
@@ -56,6 +58,21 @@ describe('SyncService', () => {
       expect(getActivityMock).toHaveBeenCalledExactlyOnceWith('12345');
       expect(getActivityGpxMock).toHaveBeenCalledExactlyOnceWith(mockActivity);
       expect(pushGpxMock).toHaveBeenCalledExactlyOnceWith(mockGpxData);
+    });
+
+    it.each([
+      { label: 'another sport', overrides: { sport_type: 'Run' } },
+      { label: 'an indoor ride', overrides: { trainer: true } },
+    ])('should skip $label', async ({ overrides }) => {
+      // Arrange
+      getActivityMock.mockResolvedValue({ ...mockActivity, ...overrides });
+
+      // Act
+      await service.syncActivityFromId('12345');
+
+      // Assert
+      expect(getActivityGpxMock).not.toHaveBeenCalled();
+      expect(pushGpxMock).not.toHaveBeenCalled();
     });
 
     it('should handle errors when getting activity fails', async () => {
@@ -127,8 +144,19 @@ describe('SyncService', () => {
       expect(pushGpxMock).toHaveBeenCalledExactlyOnceWith(mockGpxData);
     });
 
+    it('should skip an activity without GPS data', async () => {
+      // Arrange
+      getActivityGpxMock.mockResolvedValue(null);
+
+      // Act
+      await service.syncActivity(mockActivity);
+
+      // Assert
+      expect(pushGpxMock).not.toHaveBeenCalled();
+    });
+
     it('should work with different activity data', async () => {
-      const differentActivity: StravaActivity = {
+      const differentActivity = {
         id: '67890',
         name: 'Evening Commute',
         start_date: '2025-07-02T18:00:00.000Z',

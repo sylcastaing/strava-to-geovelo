@@ -23,6 +23,8 @@ export class GeoveloService {
         headers: this.getGeoveloHeaders(),
         body: formData,
       },
+      // Aborting an upload that Geovelo still processes would create a duplicate on retry
+      timeoutMs: 60_000,
     });
   }
 

@@ -66,6 +66,7 @@ describe('StravaAuthentificationService', () => {
           grant_type: 'authorization_code',
           code,
         }),
+        signal: expect.any(AbortSignal),
       });
       expect(saveCredentialsMock).toHaveBeenCalledExactlyOnceWith(mockCredentials);
     });
@@ -123,6 +124,7 @@ describe('StravaAuthentificationService', () => {
           grant_type: 'refresh_token',
           refresh_token: 'valid-refresh-token',
         }),
+        signal: expect.any(AbortSignal),
       });
       expect(saveCredentialsMock).toHaveBeenCalledExactlyOnceWith(refreshedCredentials);
       expect(headers.get('Authorization')).toBe('Bearer new-access-token');

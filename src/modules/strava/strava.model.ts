@@ -14,6 +14,18 @@ export const StravaActivity = z.object({
 });
 export type StravaActivity = z.infer<typeof StravaActivity>;
 
+export const StravaActivityDetails = StravaActivity.extend({
+  // Not an enum: Strava regularly adds sport types, an unknown one must be skipped, not rejected
+  sport_type: z.string(),
+  trainer: z.boolean().default(false),
+});
+export type StravaActivityDetails = z.infer<typeof StravaActivityDetails>;
+
+const outdoorRideSportTypes = new Set(['Ride', 'GravelRide', 'MountainBikeRide', 'EBikeRide', 'EMountainBikeRide']);
+
+export const isOutdoorRide = (activity: StravaActivityDetails): boolean =>
+  outdoorRideSportTypes.has(activity.sport_type) && !activity.trainer;
+
 export const streamTypes = ['latlng', 'time', 'altitude', 'heartrate', 'cadence', 'watts', 'temp'] as const;
 export type StreamType = (typeof streamTypes)[number];
 
