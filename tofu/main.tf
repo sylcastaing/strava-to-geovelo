@@ -66,6 +66,26 @@ resource "scaleway_function_namespace" "main" {
   project_id = scaleway_account_project.project.id
 }
 
+locals {
+  sync_environment = {
+    GEOVELO_SOURCE = "website"
+
+    STORAGE_ENDPOINT        = scaleway_object_bucket.main.endpoint
+    STORAGE_REGION          = var.region
+    STORAGE_CREDENTIAL_PATH = "/credentials.json"
+  }
+  sync_secrets = {
+    STRAVA_CLIENT_ID     = var.strava_client_id
+    STRAVA_CLIENT_SECRET = var.strava_client_secret
+
+    GEOVELO_AUTHENTIFICATION = var.geovelo_authentication
+    GEOVELO_API_KEY          = var.geovelo_api_key
+
+    STORAGE_ACCESS_KEY_ID     = scaleway_iam_api_key.main.access_key
+    STORAGE_SECRET_ACCESS_KEY = scaleway_iam_api_key.main.secret_key
+  }
+}
+
 resource "scaleway_function" "main" {
   namespace_id = scaleway_function_namespace.main.id
   name         = "sync"
@@ -76,21 +96,6 @@ resource "scaleway_function" "main" {
   zip_file     = data.archive_file.source_zip.output_path
   zip_hash = filesha256(data.archive_file.source_zip.output_path)
   deploy       = true
-  environment_variables = {
-    GEOVELO_SOURCE = "website"
-
-    STORAGE_ENDPOINT        = scaleway_object_bucket.main.endpoint
-    STORAGE_REGION          = var.region
-    STORAGE_CREDENTIAL_PATH = "/credentials.json"
-  }
-  secret_environment_variables = {
-    STRAVA_CLIENT_ID     = var.strava_client_id
-    STRAVA_CLIENT_SECRET = var.strava_client_secret
-
-    GEOVELO_AUTHENTIFICATION = var.geovelo_authentication
-    GEOVELO_API_KEY          = var.geovelo_api_key
-
-    STORAGE_ACCESS_KEY_ID     = scaleway_iam_api_key.main.access_key
-    STORAGE_SECRET_ACCESS_KEY = scaleway_iam_api_key.main.secret_key
-  }
+  environment_variables        = local.sync_environment
+  secret_environment_variables = local.sync_secrets
 }

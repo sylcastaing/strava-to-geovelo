@@ -135,6 +135,44 @@ When your application is deployed, you can configure the Strautomator automation
 Create an automation, filter Sport type on all ride types you want, and attach a webhook action on it with `POST` for action and your function url.
 A pro account is needed to use Strautomator webhooks.
 
+### Strava webhook
+
+Strava can also call the application directly, without Strautomator:
+
+1. The public `webhook` function checks the event and publishes the activity ID to a Scaleway queue
+2. The queue triggers the private `strava-sync` function, which sends outdoor rides to Geovelo
+3. Messages that keep failing are meant to end up in the `strava-activities-dead-letter` queue, kept for 14 days. Nothing alerts you or replays them: check this queue when a ride is missing
+
+Run `npm run build`, then set these variables before running `tofu apply`:
+
+- `strava_athlete_id`: your Strava athlete ID, visible in your profile URL
+- `webhook_path_secret` and `webhook_verify_token`: two different values generated with `openssl rand -hex 32`
+
+Then register the webhook once. Strava calls the URL during this request, so the function must already be deployed. If a cold start makes it fail, run it again.
+
+Export `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `WEBHOOK_PATH_SECRET` and `WEBHOOK_VERIFY_TOKEN` in your shell first, with the same values as the OpenTofu variables. `<webhook_domain>` is the `webhook_domain` output.
+
+```bash
+curl -X POST https://www.strava.com/api/v3/push_subscriptions \
+  -F client_id=$STRAVA_CLIENT_ID \
+  -F client_secret=$STRAVA_CLIENT_SECRET \
+  -F callback_url=https://<webhook_domain>/$WEBHOOK_PATH_SECRET \
+  -F verify_token=$WEBHOOK_VERIFY_TOKEN
+```
+
+Disable the Strautomator automation right after, otherwise a ride may be sent twice.
+
+An application has a single subscription. To view it, or delete it before changing the URL:
+
+```bash
+curl -G https://www.strava.com/api/v3/push_subscriptions \
+  -d client_id=$STRAVA_CLIENT_ID -d client_secret=$STRAVA_CLIENT_SECRET
+
+curl -X DELETE "https://www.strava.com/api/v3/push_subscriptions/<id>?client_id=$STRAVA_CLIENT_ID&client_secret=$STRAVA_CLIENT_SECRET"
+```
+
+To run one of these functions locally, set `LOCAL_HANDLER` to `webhookHandler` or `syncHandler`.
+
 ## Environment Variables
 
 Create a `.env` file in the root directory with the following variables:
@@ -161,6 +199,15 @@ See [this doc](https://developers.strava.com/docs/getting-started/#basic) for mo
 - `STORAGE_ACCESS_KEY_ID`: Access key ID for your storage
 - `STORAGE_SECRET_ACCESS_KEY`: Secret access key for your storage
 - `STORAGE_CREDENTIAL_PATH`: Path where credentials will be stored (default: /credentials.json)
+
+### Strava webhook Configuration
+
+Only used by the `webhook` function:
+
+- `STRAVA_ATHLETE_ID`: Events from any other athlete are ignored
+- `WEBHOOK_PATH_SECRET`: Secret path of the webhook URL (32 characters minimum)
+- `WEBHOOK_VERIFY_TOKEN`: Token sent back by Strava when the webhook is registered (32 characters minimum)
+- `QUEUE_URL`, `QUEUE_REGION`, `QUEUE_ACCESS_KEY_ID`, `QUEUE_SECRET_ACCESS_KEY`: Queue receiving the activities to sync
 
 ## License
 
