@@ -1,7 +1,9 @@
 import url from 'node:url';
 import { type serveHandler } from '@scaleway/serverless-functions';
 import { StrautomatorService } from './modules/strautomator/strautomator.service';
-import { parseConfig } from './config';
+import { SyncMessage } from './modules/queue/sync-queue.model';
+import { StravaWebhookService } from './modules/strava-webhook/strava-webhook.service';
+import { parseConfig, parseWebhookConfig } from './config';
 import { SyncService } from './sync.service';
 
 type ServerHandler = Parameters<typeof serveHandler>[0];
@@ -28,8 +30,29 @@ export async function handler(event: Event) {
   };
 }
 
+export async function webhookHandler(event: Event) {
+  return new StravaWebhookService(parseWebhookConfig()).handle(event);
+}
+
+export async function syncHandler(event: Event) {
+  try {
+    const { activityId } = SyncMessage.parse(JSON.parse(event.body));
+
+    await new SyncService(parseConfig()).syncActivityFromId(activityId);
+
+    return { statusCode: 204 };
+  } catch (error) {
+    console.error('Sync failed', error);
+
+    // Any status >= 300 makes the queue trigger retry the message
+    return { statusCode: 500 };
+  }
+}
+
+const localHandlers: Record<string, ServerHandler> = { handler, webhookHandler, syncHandler };
+
 if ('file://' + __filename === url.pathToFileURL(process.argv[1]).href) {
   import('@scaleway/serverless-functions').then(scw_fnc_node => {
-    scw_fnc_node.serveHandler(handler, 8080);
+    scw_fnc_node.serveHandler(localHandlers[process.env['LOCAL_HANDLER'] ?? 'handler'], 8080);
   });
 }

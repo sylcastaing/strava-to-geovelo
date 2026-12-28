@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { parseConfig } from './config';
+import { parseConfig, parseWebhookConfig } from './config';
 
 describe('config', () => {
   afterEach(() => {
@@ -45,5 +45,51 @@ describe('config', () => {
     vi.stubEnv('STRAVA_CLIENT_SECRET', 'test_client_secret');
 
     expect(() => parseConfig()).toThrow();
+  });
+});
+
+describe('webhook config', () => {
+  const stubWebhookEnvs = () => {
+    vi.stubEnv('WEBHOOK_PATH_SECRET', 'path-secret-0123456789-0123456789');
+    vi.stubEnv('WEBHOOK_VERIFY_TOKEN', 'verify-token-0123456789-0123456789');
+    vi.stubEnv('STRAVA_ATHLETE_ID', '134815');
+    vi.stubEnv('QUEUE_URL', 'https://sqs.test.com/project/queue');
+    vi.stubEnv('QUEUE_REGION', 'fr-par');
+    vi.stubEnv('QUEUE_ACCESS_KEY_ID', 'test_access_key');
+    vi.stubEnv('QUEUE_SECRET_ACCESS_KEY', 'test_secret_key');
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('should parse env variables without the sync secrets', () => {
+    // Arrange
+    stubWebhookEnvs();
+
+    // Act
+    const config = parseWebhookConfig();
+
+    // Assert
+    expect(config).toEqual({
+      pathSecret: 'path-secret-0123456789-0123456789',
+      verifyToken: 'verify-token-0123456789-0123456789',
+      athleteId: 134815,
+      queue: {
+        url: 'https://sqs.test.com/project/queue',
+        region: 'fr-par',
+        accessKeyId: 'test_access_key',
+        secretAccessKey: 'test_secret_key',
+      },
+    });
+  });
+
+  it.each(['WEBHOOK_PATH_SECRET', 'WEBHOOK_VERIFY_TOKEN'])('should reject an empty %s', name => {
+    // Arrange
+    stubWebhookEnvs();
+    vi.stubEnv(name, '');
+
+    // Act & Assert
+    expect(() => parseWebhookConfig()).toThrow();
   });
 });
