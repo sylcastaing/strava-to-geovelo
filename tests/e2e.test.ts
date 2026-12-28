@@ -13,8 +13,6 @@ describe('e2e tests', () => {
     for (const key in testEnv) {
       vi.stubEnv(key, testEnv[key]);
     }
-
-    console.log(testEnv);
   });
 
   afterAll(() => {

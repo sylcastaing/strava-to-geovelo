@@ -1,7 +1,8 @@
 terraform {
   required_providers {
     scaleway = {
-      source = "scaleway/scaleway"
+      source  = "scaleway/scaleway"
+      version = "~> 2.96"
     }
   }
   required_version = ">= 0.13"
@@ -68,7 +69,7 @@ resource "scaleway_function_namespace" "main" {
 resource "scaleway_function" "main" {
   namespace_id = scaleway_function_namespace.main.id
   name         = "sync"
-  runtime      = "node22"
+  runtime      = "node26"
   handler      = "index.handler"
   privacy      = "public"
   memory_limit = 512
@@ -76,17 +77,20 @@ resource "scaleway_function" "main" {
   zip_hash = filesha256(data.archive_file.source_zip.output_path)
   deploy       = true
   environment_variables = {
+    GEOVELO_SOURCE = "website"
+
+    STORAGE_ENDPOINT        = scaleway_object_bucket.main.endpoint
+    STORAGE_REGION          = var.region
+    STORAGE_CREDENTIAL_PATH = "/credentials.json"
+  }
+  secret_environment_variables = {
     STRAVA_CLIENT_ID     = var.strava_client_id
     STRAVA_CLIENT_SECRET = var.strava_client_secret
 
     GEOVELO_AUTHENTIFICATION = var.geovelo_authentication
     GEOVELO_API_KEY          = var.geovelo_api_key
-    GEOVELO_SOURCE           = "website"
 
-    STORAGE_ENDPOINT          = scaleway_object_bucket.main.endpoint
-    STORAGE_REGION            = var.region
     STORAGE_ACCESS_KEY_ID     = scaleway_iam_api_key.main.access_key
     STORAGE_SECRET_ACCESS_KEY = scaleway_iam_api_key.main.secret_key
-    STORAGE_CREDENTIAL_PATH   = "/credentials.json"
   }
 }
