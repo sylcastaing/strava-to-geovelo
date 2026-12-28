@@ -11,6 +11,7 @@ This application leverages [Strautomator](https://strautomator.com/) to trigger 
 - Automatic synchronization of activities from Strava to Geovelo
 - Serverless deployment using cloud functions
 - Secure credential storage using S3-compatible storage
+- Duplicate protection: synced activity IDs are stored under `synced/` in the same bucket
 - Webhook integration with Strautomator
 
 ## Architecture

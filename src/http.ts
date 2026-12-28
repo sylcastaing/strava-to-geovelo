@@ -52,8 +52,20 @@ const getErrorMessage = (error: unknown): string => {
 const formatZodError = (error: z.ZodError): string =>
   error.issues.map(issue => `${issue.path.map(String).join('.') || '<root>'}: ${issue.message}`).join('; ');
 
+const formatMessage = (request: HttpRequest, details: string): string =>
+  `[${request.operation}] ${request.init.method ?? 'GET'} ${request.url} ${details}`;
+
 const createError = ({ request, details, cause }: CreateErrorOptions): Error =>
-  new Error(`[${request.operation}] ${request.init.method ?? 'GET'} ${request.url} ${details}`, { cause });
+  new Error(formatMessage(request, details), { cause });
+
+class HttpStatusError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
 
 const fetchResponse = async (request: HttpRequest): Promise<Response> => {
   let response: Response;
@@ -72,7 +84,7 @@ const fetchResponse = async (request: HttpRequest): Promise<Response> => {
     const body = (await response.text().catch(() => '')).slice(0, 500);
     const status = `${response.status} ${response.statusText}`.trim();
 
-    throw createError({ request, details: `HTTP ${status}${body ? `: ${body}` : ''}` });
+    throw new HttpStatusError(formatMessage(request, `HTTP ${status}${body ? `: ${body}` : ''}`), response.status);
   }
 
   return response;
@@ -111,6 +123,20 @@ export const fetchHeader = async <T>(options: FetchHeaderOptions<T>): Promise<T>
       read: async current => current.headers.get(options.header),
     },
   });
+};
+
+export const fetchExists = async (request: HttpRequest): Promise<boolean> => {
+  try {
+    await fetchResponse(request);
+
+    return true;
+  } catch (error) {
+    if (error instanceof HttpStatusError && error.status === 404) {
+      return false;
+    }
+
+    throw error;
+  }
 };
 
 export const fetchEmpty = async (request: HttpRequest): Promise<void> => {

@@ -20,6 +20,8 @@ const mockGpxData: GpxData = {
 const getActivityMock = vi.fn();
 const getActivityGpxMock = vi.fn();
 const pushGpxMock = vi.fn();
+const isSyncedMock = vi.fn();
+const markAsSyncedMock = vi.fn();
 
 vi.mock('./modules/strava/strava.service', () => ({
   StravaService: vi.fn(function () {
@@ -38,11 +40,22 @@ vi.mock('./modules/geovelo/geovelo.service', () => ({
   }),
 }));
 
+vi.mock('./modules/storage/synced-activity-storage.service', () => ({
+  SyncedActivityStorageService: vi.fn(function () {
+    return {
+      isSynced: isSyncedMock,
+      markAsSynced: markAsSyncedMock,
+    };
+  }),
+}));
+
 describe('SyncService', () => {
   let service: SyncService;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    isSyncedMock.mockResolvedValue(false);
+    markAsSyncedMock.mockResolvedValue(undefined);
 
     service = new SyncService(configMock);
   });
@@ -142,6 +155,73 @@ describe('SyncService', () => {
 
       expect(getActivityGpxMock).toHaveBeenCalledExactlyOnceWith(mockActivity);
       expect(pushGpxMock).toHaveBeenCalledExactlyOnceWith(mockGpxData);
+    });
+
+    it('should mark the activity as synced after the push', async () => {
+      // Arrange
+      getActivityGpxMock.mockResolvedValue(mockGpxData);
+      pushGpxMock.mockResolvedValue(undefined);
+
+      // Act
+      await service.syncActivity(mockActivity);
+
+      // Assert
+      expect(markAsSyncedMock).toHaveBeenCalledExactlyOnceWith('12345');
+      expect(markAsSyncedMock).toHaveBeenCalledAfter(pushGpxMock);
+    });
+
+    it('should skip an already synced activity', async () => {
+      // Arrange
+      isSyncedMock.mockResolvedValue(true);
+
+      // Act
+      await service.syncActivity(mockActivity);
+
+      // Assert
+      expect(isSyncedMock).toHaveBeenCalledExactlyOnceWith('12345');
+      expect(getActivityGpxMock).not.toHaveBeenCalled();
+      expect(pushGpxMock).not.toHaveBeenCalled();
+    });
+
+    it('should not push when the synced state is unknown', async () => {
+      // Arrange
+      isSyncedMock.mockRejectedValue(new Error('S3 unavailable'));
+
+      // Act
+      const result = service.syncActivity(mockActivity);
+
+      // Assert
+      await expect(result).rejects.toThrow('S3 unavailable');
+      expect(pushGpxMock).not.toHaveBeenCalled();
+    });
+
+    it('should not mark the activity when the push fails', async () => {
+      // Arrange
+      getActivityGpxMock.mockResolvedValue(mockGpxData);
+      pushGpxMock.mockRejectedValue(new Error('Failed to push GPX'));
+
+      // Act
+      const result = service.syncActivity(mockActivity);
+
+      // Assert
+      await expect(result).rejects.toThrow('Failed to push GPX');
+      expect(markAsSyncedMock).not.toHaveBeenCalled();
+    });
+
+    it('should succeed when only the marker write fails', async () => {
+      // Arrange
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      getActivityGpxMock.mockResolvedValue(mockGpxData);
+      pushGpxMock.mockResolvedValue(undefined);
+      markAsSyncedMock.mockRejectedValue(new Error('S3 unavailable'));
+
+      // Act
+      await service.syncActivity(mockActivity);
+
+      // Assert
+      expect(pushGpxMock).toHaveBeenCalledOnce();
+      expect(consoleSpy).toHaveBeenCalledOnce();
+      consoleSpy.mockRestore();
     });
 
     it('should skip an activity without GPS data', async () => {
