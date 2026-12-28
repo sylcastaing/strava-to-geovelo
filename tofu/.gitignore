@@ -6,5 +6,6 @@
 
 *.terraform
 *.terraform.*
+!.terraform.lock.hcl
 
 function.zip
