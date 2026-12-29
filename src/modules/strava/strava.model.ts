@@ -49,4 +49,10 @@ export const StravaStream = z.discriminatedUnion('type', [
 ]);
 export type StravaStream = z.infer<typeof StravaStream>;
 
-export const StravaStreams = z.array(StravaStream);
+const isRequestedStream = ({ type }: { type: string }): boolean => (streamTypes as readonly string[]).includes(type);
+
+// Strava also returns streams that were not requested (e.g. distance), they must be ignored, not rejected
+export const StravaStreams = z
+  .array(z.looseObject({ type: z.string() }))
+  .transform(streams => streams.filter(isRequestedStream))
+  .pipe(z.array(StravaStream));
