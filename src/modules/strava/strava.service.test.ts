@@ -170,6 +170,33 @@ describe('StravaService', () => {
       expect(result).toBeNull();
     });
 
+    it('should ignore stream types that were not requested', async () => {
+      // Arrange
+      const activity: StravaActivity = {
+        id: '1',
+        name: 'Cycling',
+        start_date: '2025-07-02T12:18:10.000Z',
+      };
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse([
+          { type: 'distance', data: [0, 12.5] },
+          {
+            type: 'latlng',
+            data: [
+              [48.1, 2.1],
+              [48.2, 2.2],
+            ],
+          },
+        ]),
+      );
+
+      // Act
+      const result = await service.getActivityGpx(activity);
+
+      // Assert
+      expect(result?.content).toContain('lat="48.1"');
+    });
+
     it('should reject invalid stream data', async () => {
       // Arrange
       const activity: StravaActivity = {
