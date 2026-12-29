@@ -34,13 +34,22 @@ Messages that keep failing end up in the `strava-activities-dead-letter` queue, 
 - Strava API credentials (Client ID and Secret)
 - Geovelo account
 - S3-compatible storage (like Scaleway Object Storage)
+- OpenTofu 1.8 or later, installed by [mise](https://mise.jdx.dev) with `mise install`
+
+### Setup order
+
+1. [Install](#installation) the dependencies
+2. [Deploy](#deployment) the infrastructure, which creates the storage bucket
+3. Fill in `.env` with the [environment variables](#environment-variables)
+4. [Generate the Strava credentials](#strava-credentials)
+5. [Register the Strava webhook](#strava-webhook)
 
 ### Installation
 
 1. Clone the repository
 
    ```bash
-   git clone https://github.com/yourusername/strava-to-geovelo.git
+   git clone https://github.com/sylcastaing/strava-to-geovelo.git
    cd strava-to-geovelo
    ```
 
@@ -70,9 +79,14 @@ npm test
 # Run tests with coverage
 npm run test:coverage
 
+# Check types
+npm run tsc
+
 # Lint code
 npm run lint
 ```
+
+`npm run dev` serves one function on port 8080. Set `LOCAL_HANDLER` to `webhookHandler` (default) or `syncHandler` to choose it.
 
 ### Strava credentials
 
@@ -83,7 +97,9 @@ See [Strava OAuth documentation](https://developers.strava.com/docs/getting-star
 #### Generating Strava Credentials
 
 The application will automatically refresh tokens when they expire, but you need to generate the initial credentials. You can use the helpers in `tests/e2e.test.ts` to do this:
-Replace the `.skip` before trying to running it.
+These tests read `.env`, and `STORAGE_ENDPOINT` must be filled in for all of them. Remove the `.skip` of a test before running it.
+
+In your [Strava API application](https://www.strava.com/settings/api), set "Authorization Callback Domain" to `localhost`.
 
 1. First, generate an authorization URL with `"print strava auth link"` test
 
@@ -93,7 +109,7 @@ Replace the `.skip` before trying to running it.
    - Look at the URL in your browser's address bar
    - Copy the `code` parameter value from the URL (e.g., `http://localhost:3000?state=&code=abcd1234...` → copy "abcd1234...")
 
-4. Generate the credential file automatically by running the `"create strava credentialscreate strava credentials"` test after updated the `CODE` constant in this test/
+4. Generate the credential file automatically by running the `"create strava credentials"` test, after updating the `CODE` constant in this test
 
 This process will create and store the OAuth credentials in your configured S3 storage at the path specified by `STORAGE_CREDENTIAL_PATH`. The tokens will be automatically refreshed when they expire, so you only need to do this setup once.
 
@@ -121,31 +137,42 @@ A ready-to-use Terraform/OpenTofu configuration is available in the `tofu` direc
 - A queue with its dead letter queue
 - The two serverless functions and the queue trigger
 
-The OpenTofu state is stored in an Object Storage bucket. Create it first, in the same region as `region`, and set its name in the `state_bucket` variable, for example in `tofu/terraform.tfvars`:
+#### Variables
 
-```hcl
-state_bucket = "my-tofu-state"
-```
-
-To deploy using the provided Terraform configuration:
+Copy the example file, then fill it in. It documents where to find each value:
 
 ```bash
+cp tofu/terraform.tfvars.example tofu/terraform.tfvars
+```
+
+`terraform.tfvars` holds secrets and is ignored by git.
+
+The bucket names must be unique across Scaleway: change `strava-to-geovelo` in `tofu/main.tf` if it is already taken.
+
+#### State
+
+The OpenTofu state is stored in an Object Storage bucket. Create it first, in the same region as `region`, and set its name in `state_bucket`.
+
+The state backend does not read `access_key` and `secret_key` from `terraform.tfvars`. Export them in your shell:
+
+```bash
+export AWS_ACCESS_KEY_ID=<access_key>
+export AWS_SECRET_ACCESS_KEY=<secret_key>
+```
+
+#### Apply
+
+```bash
+npm run build
 cd tofu
 tofu init
 tofu plan
 tofu apply
 ```
 
-You'll need to provide the required variables for Scaleway authentication and service configuration. See the `variables.tf` file for details.
-
 ### Strava webhook
 
-Run `npm run build`, then set these variables before running `tofu apply`:
-
-- `strava_athlete_id`: your Strava athlete ID, visible in your profile URL
-- `webhook_path_secret` and `webhook_verify_token`: two different values generated with `openssl rand -hex 32`
-
-Then register the webhook once. Strava calls the URL during this request, so the function must already be deployed. If a cold start makes it fail, run it again.
+Register the webhook once. Strava calls the URL during this request, so the function must already be deployed. If a cold start makes it fail, run it again.
 
 Export `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `WEBHOOK_PATH_SECRET` and `WEBHOOK_VERIFY_TOKEN` in your shell first, with the same values as the OpenTofu variables. `<webhook_domain>` is the `webhook_domain` output.
 
@@ -166,11 +193,9 @@ curl -G https://www.strava.com/api/v3/push_subscriptions \
 curl -X DELETE "https://www.strava.com/api/v3/push_subscriptions/<id>?client_id=$STRAVA_CLIENT_ID&client_secret=$STRAVA_CLIENT_SECRET"
 ```
 
-To run one of these functions locally, set `LOCAL_HANDLER` to `webhookHandler` or `syncHandler`.
-
 ## Environment Variables
 
-Create a `.env` file in the root directory with the following variables:
+Create a `.env` file in the root directory with the following variables. All of them are required, except the webhook ones when you do not run the `webhook` function. `.env.example` provides the usual values of some of them.
 
 ### Strava API Configuration
 
@@ -183,17 +208,17 @@ See [this doc](https://developers.strava.com/docs/getting-started/#basic) for mo
 
 **Note:** This application does not use an official Geovelo API as none exists publicly. The implementation is based on reverse engineering the Geovelo public website. Constants were found using web developer tools on the Geovelo web application.
 
-- `GEOVELO_AUTHENTIFICATION`: Base64 encoded string of your Geovelo login and password in the format `login;password`. You can generate this value by running the test `get geovelo authentication code` in `tests/e2e.test.ts`
-- `GEOVELO_API_KEY`: Geovelo API key found via browser developer console (default: `0f8c781a-b4b4-4d19-b931-1e82f22e769f`)
-- `GEOVELO_SOURCE`: Source identifier for Geovelo requests (default: `website`)
+- `GEOVELO_AUTHENTIFICATION`: Base64 encoded string of your Geovelo login and password in the format `login;password`. You can generate this value with `printf '%s' 'login;password' | base64`
+- `GEOVELO_API_KEY`: Geovelo API key found via browser developer console (usually `0f8c781a-b4b4-4d19-b931-1e82f22e769f`)
+- `GEOVELO_SOURCE`: Source identifier for Geovelo requests (usually `website`)
 
 ### Storage Configuration (S3/Scaleway)
 
-- `STORAGE_ENDPOINT`: URL endpoint for your S3-compatible storage
+- `STORAGE_ENDPOINT`: URL of the bucket, including its name, for example `https://strava-to-geovelo.s3.fr-par.scw.cloud`
 - `STORAGE_REGION`: Region for your storage (e.g., fr-par)
-- `STORAGE_ACCESS_KEY_ID`: Access key ID for your storage
+- `STORAGE_ACCESS_KEY_ID`: Access key ID of an API key that can read and write objects in this bucket
 - `STORAGE_SECRET_ACCESS_KEY`: Secret access key for your storage
-- `STORAGE_CREDENTIAL_PATH`: Path where credentials will be stored (default: /credentials.json)
+- `STORAGE_CREDENTIAL_PATH`: Path where credentials will be stored (usually `/credentials.json`)
 
 ### Strava webhook Configuration
 

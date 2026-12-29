@@ -1,0 +1,23 @@
+# Scaleway
+access_key      = "" # Scaleway console, IAM > API keys
+secret_key      = "" # shown only once, when the API key is created
+organization_id = "" # Scaleway console, organization settings
+region          = "fr-par"
+zone            = "fr-par-1"
+
+# OpenTofu state, in a bucket created before "tofu init"
+state_bucket = ""
+# state_key  = "strava-to-geovelo.tfstate"
+
+# Strava
+strava_client_id     = "" # https://www.strava.com/settings/api
+strava_client_secret = ""
+strava_athlete_id    = "" # number in your Strava profile URL
+
+# Geovelo
+geovelo_authentication = "" # printf '%s' 'login;password' | base64
+geovelo_api_key        = "0f8c781a-b4b4-4d19-b931-1e82f22e769f"
+
+# Webhook: two different values, each generated with "openssl rand -hex 32"
+webhook_path_secret  = ""
+webhook_verify_token = ""
