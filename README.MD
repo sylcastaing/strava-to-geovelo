@@ -4,7 +4,7 @@ An application to automate the transfer of rides (with GPX files) between [Strav
 
 ## Overview
 
-This application leverages [Strautomator](https://strautomator.com/) to trigger a webhook when a new activity is created on Strava. The webhook processes the activity data, extracts the GPX file, and transfers it to Geovelo.
+This application receives a [Strava webhook](https://developers.strava.com/docs/webhooks/) when a new activity is created. Outdoor rides are turned into a GPX file and transferred to Geovelo.
 
 ## Features
 
@@ -12,17 +12,19 @@ This application leverages [Strautomator](https://strautomator.com/) to trigger 
 - Serverless deployment using cloud functions
 - Secure credential storage using S3-compatible storage
 - Duplicate protection: synced activity IDs are stored under `synced/` in the same bucket
-- Webhook integration with Strautomator
+- Direct integration with the Strava webhook events API
 
 ## Architecture
 
 The application uses a serverless architecture:
 
-1. Strautomator detects new activities on Strava and triggers the webhook
-2. The webhook function processes the request
-3. The application authenticates with Strava to retrieve the GPX data
-4. The GPX is processed and uploaded to Geovelo
+1. Strava calls the public `webhook` function, which checks the event and publishes the activity ID to a Scaleway queue
+2. The queue triggers the private `strava-sync` function
+3. The application authenticates with Strava and ignores anything that is not an outdoor ride with GPS data
+4. The GPX is built and uploaded to Geovelo
 5. Credentials are securely stored in S3-compatible storage
+
+Messages that keep failing end up in the `strava-activities-dead-letter` queue, kept for 14 days. Nothing alerts you or replays them: check this queue when a ride is missing.
 
 ## Setup
 
@@ -32,7 +34,6 @@ The application uses a serverless architecture:
 - Strava API credentials (Client ID and Secret)
 - Geovelo account
 - S3-compatible storage (like Scaleway Object Storage)
-- Strautomator account configured to trigger webhooks for new Strava activities
 
 ### Installation
 
@@ -106,7 +107,8 @@ npm run build
 
 The application can be deployed to a cloud provider with:
 
-- A function to receive webhook calls from Strautomator
+- A public function to receive Strava webhook calls and a private one to sync rides
+- A queue between the two functions
 - S3-compatible storage to securely store Strava OAuth credentials
 
 ### Terraform/OpenTofu Configuration
@@ -116,7 +118,8 @@ A ready-to-use Terraform/OpenTofu configuration is available in the `tofu` direc
 - A Scaleway project for the application
 - An Object Storage bucket for storing credentials
 - IAM policies and API keys for secure access
-- A serverless function to handle webhook requests
+- A queue with its dead letter queue
+- The two serverless functions and the queue trigger
 
 To deploy using the provided Terraform configuration:
 
@@ -129,19 +132,7 @@ tofu apply
 
 You'll need to provide the required variables for Scaleway authentication and service configuration. See the `variables.tf` file for details.
 
-### Strautomator config
-
-When your application is deployed, you can configure the Strautomator automation.
-Create an automation, filter Sport type on all ride types you want, and attach a webhook action on it with `POST` for action and your function url.
-A pro account is needed to use Strautomator webhooks.
-
 ### Strava webhook
-
-Strava can also call the application directly, without Strautomator:
-
-1. The public `webhook` function checks the event and publishes the activity ID to a Scaleway queue
-2. The queue triggers the private `strava-sync` function, which sends outdoor rides to Geovelo
-3. Messages that keep failing are meant to end up in the `strava-activities-dead-letter` queue, kept for 14 days. Nothing alerts you or replays them: check this queue when a ride is missing
 
 Run `npm run build`, then set these variables before running `tofu apply`:
 
@@ -159,8 +150,6 @@ curl -X POST https://www.strava.com/api/v3/push_subscriptions \
   -F callback_url=https://<webhook_domain>/$WEBHOOK_PATH_SECRET \
   -F verify_token=$WEBHOOK_VERIFY_TOKEN
 ```
-
-Disable the Strautomator automation right after, otherwise a ride may be sent twice.
 
 An application has a single subscription. To view it, or delete it before changing the URL:
 

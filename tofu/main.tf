@@ -85,17 +85,3 @@ locals {
     STORAGE_SECRET_ACCESS_KEY = scaleway_iam_api_key.main.secret_key
   }
 }
-
-resource "scaleway_function" "main" {
-  namespace_id = scaleway_function_namespace.main.id
-  name         = "sync"
-  runtime      = "node26"
-  handler      = "index.handler"
-  privacy      = "public"
-  memory_limit = 512
-  zip_file     = data.archive_file.source_zip.output_path
-  zip_hash = filesha256(data.archive_file.source_zip.output_path)
-  deploy       = true
-  environment_variables        = local.sync_environment
-  secret_environment_variables = local.sync_secrets
-}
