@@ -121,6 +121,12 @@ A ready-to-use Terraform/OpenTofu configuration is available in the `tofu` direc
 - A queue with its dead letter queue
 - The two serverless functions and the queue trigger
 
+The OpenTofu state is stored in an Object Storage bucket. Create it first, in the same region as `region`, and set its name in the `state_bucket` variable, for example in `tofu/terraform.tfvars`:
+
+```hcl
+state_bucket = "my-tofu-state"
+```
+
 To deploy using the provided Terraform configuration:
 
 ```bash
