@@ -9,3 +9,6 @@
 !.terraform.lock.hcl
 
 function.zip
+
+!*.tfvars.example
+
