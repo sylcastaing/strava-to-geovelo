@@ -21,6 +21,16 @@ variable "region" {
   type = string
 }
 
+variable "state_bucket" {
+  type        = string
+  description = "Existing Object Storage bucket holding the OpenTofu state"
+}
+
+variable "state_key" {
+  type    = string
+  default = "strava-to-geovelo.tfstate"
+}
+
 variable "strava_client_id" {
   type      = string
   sensitive = true

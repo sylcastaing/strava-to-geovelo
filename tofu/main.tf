@@ -8,10 +8,10 @@ terraform {
   required_version = ">= 0.13"
 
   backend "s3" {
-    bucket                      = "sylcastaing-tofu-state"
-    key                         = "strava-to-geovelo.tsfstate"
+    bucket                      = var.state_bucket
+    key                         = var.state_key
     region                      = var.region
-    endpoint                    = "https://s3.fr-par.scw.cloud"
+    endpoint                    = "https://s3.${var.region}.scw.cloud"
     skip_credentials_validation = true
     skip_region_validation      = true
     skip_requesting_account_id  = true
